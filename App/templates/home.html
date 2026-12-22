@@ -223,26 +223,26 @@
           <form method="post" id="diagnosis-form">
             {{ form.csrf_token }}
 
-            {% if form_error %}<p class="form-error">{{ form_error }}</p>{% endif %}
+            {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
 
             <div class="form-divider">Personal Information</div>
 
             <div class="form-grid">
               <div class="form-group full">
-                <label class="form-label">{{ form.name.label.text }}</label>
+                {{ form.name.label(class="form-label") }}
                 {{ form.name(class="form-control", placeholder="Your full name") }}
               </div>
 
               <div class="form-group">
-                <label class="form-label">Email <span class="opt">(optional)</span></label>
+                <label class="form-label" for="{{ form.email.id }}">Email <span class="opt">(optional)</span></label>
                 {{ form.email(class="form-control", placeholder="you@example.com") }}
               </div>
 
               <div class="form-group">
-                <label class="form-label">{{ form.postalcode.label.text }}</label>
+                {{ form.postalcode.label(class="form-label") }}
                 {{ form.postalcode(class="form-control", placeholder="A1B 2C3") }}
                 <button type="button" class="location-button" id="use-location">Use my location</button>
-                <span class="form-range" id="location-status" aria-live="polite">If location permission is unavailable, the postal code is used.</span>
+                <span class="form-range" id="location-status" aria-live="polite">If location permission is unavailable, the postal code is used. Your location is sent to this site and to Google only to look up nearby hospitals, and is not stored.</span>
                 <input type="hidden" name="latitude" id="latitude">
                 <input type="hidden" name="longitude" id="longitude">
               </div>
@@ -252,21 +252,21 @@
 
             <div class="form-grid">
               <div class="form-group">
-                <label class="form-label">{{ form.radius.label.text }}</label>
-                {{ form.radius(class="form-control", placeholder="e.g. 17.99", min="6.981", max="28.11", step="0.001") }}
-                <span class="form-range">Range: 6.981–28.11</span>
+                {{ form.radius.label(class="form-label") }}
+                {{ form.radius(class="form-control", placeholder="e.g. 17.99", min=input_ranges.radius.min, max=input_ranges.radius.max, step="0.001") }}
+                <span class="form-range">Range: {{ input_ranges.radius.min }}–{{ input_ranges.radius.max }}</span>
               </div>
 
               <div class="form-group">
-                <label class="form-label">{{ form.texture.label.text }}</label>
-                {{ form.texture(class="form-control", placeholder="e.g. 10.38", min="9.71", max="39.28", step="0.01") }}
-                <span class="form-range">Range: 9.71–39.28</span>
+                {{ form.texture.label(class="form-label") }}
+                {{ form.texture(class="form-control", placeholder="e.g. 10.38", min=input_ranges.texture.min, max=input_ranges.texture.max, step="0.01") }}
+                <span class="form-range">Range: {{ input_ranges.texture.min }}–{{ input_ranges.texture.max }}</span>
               </div>
 
               <div class="form-group full">
-                <label class="form-label">{{ form.perimeter.label.text }}</label>
-                {{ form.perimeter(class="form-control", placeholder="e.g. 122.8", min="43.79", max="188.5", step="0.01") }}
-                <span class="form-range">Range: 43.79–188.5</span>
+                {{ form.perimeter.label(class="form-label") }}
+                {{ form.perimeter(class="form-control", placeholder="e.g. 122.8", min=input_ranges.perimeter.min, max=input_ranges.perimeter.max, step="0.01") }}
+                <span class="form-range">Range: {{ input_ranges.perimeter.min }}–{{ input_ranges.perimeter.max }}</span>
               </div>
             </div>
 
@@ -277,8 +277,8 @@
 
           <!-- ── Result Card ── -->
           {% if prediction_result %}
-          <div id="result-card" class="result-card {{ 'malignant' if prediction_result.is_malignant else 'benign' }}">
-            <div class="result-icon">
+          <div id="result-card" role="status" class="result-card {{ 'malignant' if prediction_result.is_malignant else 'benign' }}">
+            <div class="result-icon" aria-hidden="true">
               {% if prediction_result.is_malignant %}⚠️{% else %}✅{% endif %}
             </div>
             <p class="result-name">Analysis for <strong>{{ prediction_result.name }}</strong></p>
@@ -291,6 +291,18 @@
               Educational demonstration only — <strong>not a medical diagnosis</strong>.<br>
               This cannot replace assessment by a qualified medical professional.
             </p>
+            {% if prediction_result.facilities %}
+            <div class="facility-list">
+              <h4>Nearby medical facilities</h4>
+              <ul>
+                {% for facility in prediction_result.facilities %}
+                <li><strong>{{ facility.name }}</strong><br>{{ facility.address }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% elif prediction_result.facility_message %}
+            <p class="facility-message">{{ prediction_result.facility_message }}</p>
+            {% endif %}
           </div>
           {% endif %}
         </div>
@@ -329,95 +341,10 @@
        FOOTER
        ══════════════════════════════════════ -->
   <footer>
-    <p>Copyright &copy; 2025 <a href="#">HopefulRibbon.ca</a> — All Rights Reserved.</p>
+    <p>Copyright &copy; {{ current_year }} HopefulRibbon.ca — All Rights Reserved.</p>
   </footer>
 
-  <script>
-    const diagnosisForm = document.getElementById('diagnosis-form');
-    const locationButton = document.getElementById('use-location');
-    const locationStatus = document.getElementById('location-status');
-
-    locationButton.addEventListener('click', () => {
-      if (!navigator.geolocation) {
-        locationStatus.textContent = 'Location is unavailable in this browser; the postal code will be used.';
-        return;
-      }
-      locationStatus.textContent = 'Requesting location permission…';
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          document.getElementById('latitude').value = position.coords.latitude;
-          document.getElementById('longitude').value = position.coords.longitude;
-          locationStatus.textContent = 'Location added for nearby facility lookup.';
-        },
-        () => {
-          locationStatus.textContent = 'Location permission was unavailable; the postal code will be used.';
-        },
-        { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }
-      );
-    });
-
-    diagnosisForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-
-      const submitButton = diagnosisForm.querySelector('.btn-submit');
-      const originalLabel = submitButton.textContent;
-      submitButton.disabled = true;
-      submitButton.textContent = 'Analyzing…';
-
-      try {
-        const response = await fetch('/predict', {
-          method: 'POST',
-          body: new FormData(diagnosisForm)
-        });
-        const data = await response.json();
-
-        if (!response.ok) throw new Error(data.error || 'Unable to analyze the submitted data.');
-
-        let resultCard = document.getElementById('result-card');
-        if (!resultCard) {
-          resultCard = document.createElement('div');
-          resultCard.id = 'result-card';
-          diagnosisForm.parentElement.appendChild(resultCard);
-        }
-
-        const isMalignant = data.prediction === 'Malignant';
-        const name = diagnosisForm.querySelector('[name="name"]').value || 'your sample';
-        resultCard.className = `result-card ${isMalignant ? 'malignant' : 'benign'}`;
-        resultCard.innerHTML = `
-          <div class="result-icon">${isMalignant ? '⚠️' : '✅'}</div>
-          <p class="result-name">Analysis for <strong>${name.replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]))}</strong></p>
-          <h3>${data.message}</h3>
-          <span class="result-pill">${isMalignant ? 'Malignant (M)' : 'Benign (B)'}</span>
-          <p class="result-probability">Malignant-class probability: ${(data.malignant_probability * 100).toFixed(1)}%</p>
-          <p class="result-disclaimer">
-            ${data.disclaimer}
-          </p>
-          ${data.facilities.length ? `
-            <div class="facility-list">
-              <h4>Nearby medical facilities</h4>
-              <ul>${data.facilities.map((facility) => `<li><strong>${escapeHtml(facility.name)}</strong><br>${escapeHtml(facility.address)}</li>`).join('')}</ul>
-            </div>` : (data.facility_message ? `<p class="facility-message">${escapeHtml(data.facility_message)}</p>` : '')}`;
-
-        resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } catch (error) {
-        let errorMessage = document.getElementById('form-error');
-        if (!errorMessage) {
-          errorMessage = document.createElement('p');
-          errorMessage.id = 'form-error';
-          errorMessage.className = 'form-error';
-          diagnosisForm.appendChild(errorMessage);
-        }
-        errorMessage.textContent = error.message;
-      } finally {
-        submitButton.disabled = false;
-        submitButton.textContent = originalLabel;
-      }
-    });
-
-    function escapeHtml(value) {
-      return String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
-    }
-  </script>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
 
 </body>
 </html>

@@ -21,6 +21,8 @@ def app():
             "MODEL_PATH": ARTIFACTS_PATH / "model.joblib",
             "MODEL_METADATA_PATH": ARTIFACTS_PATH / "model_metadata.json",
             "GOOGLE_MAPS_API_KEY": None,
+            "RATELIMIT_ENABLED": False,
+            "SESSION_COOKIE_SECURE": False,
         }
     )
     return application

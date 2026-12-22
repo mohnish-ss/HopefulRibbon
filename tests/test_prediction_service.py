@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from App.services.prediction import (
@@ -53,3 +51,24 @@ def test_model_loading_fails_clearly_when_artifacts_are_missing(tmp_path):
 
 def test_model_loading_succeeds(service):
     assert service.feature_names == ["radius_mean", "texture_mean", "perimeter_mean"]
+
+
+def test_tampered_model_checksum_is_rejected(tmp_path):
+    import json
+    import shutil
+
+    from App.services.prediction import ArtifactError, PredictionService
+    from tests.conftest import ARTIFACTS_PATH
+
+    model = tmp_path / "model.joblib"
+    shutil.copy(ARTIFACTS_PATH / "model.joblib", model)
+    metadata = json.loads((ARTIFACTS_PATH / "model_metadata.json").read_text())
+    metadata["model_sha256"] = "0" * 64
+    metadata_path = tmp_path / "model_metadata.json"
+    metadata_path.write_text(json.dumps(metadata))
+    try:
+        PredictionService.load(model, metadata_path)
+    except ArtifactError as error:
+        assert "checksum" in str(error)
+    else:
+        raise AssertionError("expected ArtifactError")
