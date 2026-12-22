@@ -30,4 +30,15 @@ class Config:
     ARTIFACTS_REQUIRED = True
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
-    SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "0") == "1"
+    # Secure cookies by default; local development opts out via .env.example.
+    SESSION_COOKIE_SECURE = (
+        os.getenv(
+            "SESSION_COOKIE_SECURE",
+            "0" if os.getenv("FLASK_DEBUG") == "1" else "1",
+        )
+        == "1"
+    )
+    RATELIMIT_ENABLED = os.getenv("RATELIMIT_ENABLED", "1") == "1"
+    RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
+    TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
+    PREDICT_RATE_LIMIT = os.getenv("PREDICT_RATE_LIMIT", "20 per minute")

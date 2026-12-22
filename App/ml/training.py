@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,11 +33,11 @@ from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
     f1_score,
+    make_scorer,
     precision_score,
     recall_score,
     roc_auc_score,
     roc_curve,
-    make_scorer,
 )
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
 from sklearn.neighbors import KNeighborsClassifier
@@ -263,7 +264,7 @@ def train_and_evaluate(
         }
         for name in DEFAULT_FEATURES
     }
-    training_date = datetime.now(timezone.utc).isoformat()
+    training_date = datetime.now(UTC).isoformat()
     metadata = {
         "artifact_format_version": 1,
         "model_type": selected_name,
@@ -306,6 +307,9 @@ def train_and_evaluate(
     }
 
     joblib.dump(selected_model, output / "model.joblib")
+    metadata["model_sha256"] = hashlib.sha256(
+        (output / "model.joblib").read_bytes()
+    ).hexdigest()
     _write_json(output / "model_metadata.json", metadata)
     _write_json(output / "metrics.json", report)
     _save_confusion_matrix(matrix, output / "confusion_matrix.png")

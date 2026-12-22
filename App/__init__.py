@@ -3,15 +3,31 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
 from flask import Flask, jsonify, render_template, request
-from flask_wtf.csrf import CSRFError, CSRFProtect
+from flask_wtf.csrf import CSRFError
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import Config
+from .extensions import csrf, limiter
 from .routes import web
 from .services.prediction import ArtifactError, PredictionService
 
-csrf = CSRFProtect()
+CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' https://fonts.googleapis.com",
+        "font-src https://fonts.gstatic.com",
+        "img-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
 
 
 def create_app(config: dict[str, object] | None = None) -> Flask:
@@ -23,7 +39,11 @@ def create_app(config: dict[str, object] | None = None) -> Flask:
 
     _validate_secret_key(app)
     _configure_logging(app)
+    proxies = int(app.config.get("TRUSTED_PROXY_COUNT", 0))
+    if proxies > 0:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
     csrf.init_app(app)
+    limiter.init_app(app)
 
     try:
         app.extensions["prediction_service"] = PredictionService.load(
@@ -36,7 +56,31 @@ def create_app(config: dict[str, object] | None = None) -> Flask:
 
     app.register_blueprint(web)
     _register_error_handlers(app)
+    _register_security_headers(app)
+
+    @app.context_processor
+    def inject_current_year():
+        return {"current_year": datetime.now(UTC).year}
+
     return app
+
+
+def _register_security_headers(app: Flask) -> None:
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        response.headers.setdefault(
+            "Permissions-Policy", "geolocation=(self), camera=(), microphone=()"
+        )
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+        return response
 
 
 def _validate_secret_key(app: Flask) -> None:
@@ -67,6 +111,20 @@ def _register_error_handlers(app: Flask) -> None:
                 400,
             )
         return render_template("error.html", message="The form expired."), 400
+
+    @app.errorhandler(429)
+    def rate_limited(_error):
+        message = "Too many requests. Please wait a moment and try again."
+        if request.path == "/predict":
+            return jsonify(error=message), 429
+        return render_template("error.html", message=message), 429
+
+    @app.errorhandler(503)
+    def service_unavailable(_error):
+        message = "The classifier is temporarily unavailable."
+        if request.path == "/predict":
+            return jsonify(error=message), 503
+        return render_template("error.html", message=message), 503
 
     @app.errorhandler(413)
     def request_too_large(_error):

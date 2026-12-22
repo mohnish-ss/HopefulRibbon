@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
 import joblib
 import pandas as pd
@@ -76,6 +78,13 @@ class PredictionService:
             ) from error
 
         cls._validate_metadata(metadata)
+        expected_hash = metadata.get("model_sha256")
+        if expected_hash is not None:
+            actual_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
+            if not hmac.compare_digest(str(expected_hash), actual_hash):
+                raise ArtifactError(
+                    "Model artifact does not match the checksum in its metadata."
+                )
         try:
             model = joblib.load(model_path)
         except Exception as error:
@@ -127,6 +136,18 @@ class PredictionService:
             "training_date": self.metadata["training_date"],
             "dataset_rows": self.metadata["dataset_rows"],
         }
+
+    @property
+    def input_ranges(self) -> dict[str, dict[str, float]]:
+        """Allowed range per form input, derived from the training metadata."""
+        ranges: dict[str, dict[str, float]] = {}
+        for input_name, feature_name in INPUT_TO_FEATURE.items():
+            bounds = self.feature_ranges[feature_name]
+            ranges[input_name] = {
+                "min": float(bounds["min"]),
+                "max": float(bounds["max"]),
+            }
+        return ranges
 
     def parse_inputs(self, form_data: Mapping[str, object]) -> pd.DataFrame:
         values: dict[str, float] = {}

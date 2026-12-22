@@ -1,8 +1,12 @@
-"""WTForms definitions for the screening demonstration."""
+"""WTForms definitions for the screening demonstration.
+
+Measurement ranges are enforced by ``PredictionService`` using the bounds stored
+in the model metadata, so retraining cannot leave the form out of sync.
+"""
 
 from flask_wtf import FlaskForm
 from wtforms import FloatField, StringField, SubmitField
-from wtforms.validators import DataRequired, Email, Length, NumberRange, Optional
+from wtforms.validators import DataRequired, Email, Length, Optional
 
 
 class ServiceForm(FlaskForm):
@@ -11,16 +15,7 @@ class ServiceForm(FlaskForm):
     postalcode = StringField(
         "Postal Code / ZIP", validators=[DataRequired(), Length(min=3, max=12)]
     )
-    radius = FloatField(
-        "Mean radius",
-        validators=[DataRequired(), NumberRange(min=6.981, max=28.11)],
-    )
-    texture = FloatField(
-        "Mean texture",
-        validators=[DataRequired(), NumberRange(min=9.71, max=39.28)],
-    )
-    perimeter = FloatField(
-        "Mean perimeter",
-        validators=[DataRequired(), NumberRange(min=43.79, max=188.5)],
-    )
+    radius = FloatField("Mean radius", validators=[DataRequired()])
+    texture = FloatField("Mean texture", validators=[DataRequired()])
+    perimeter = FloatField("Mean perimeter", validators=[DataRequired()])
     submit = SubmitField("Analyze")
