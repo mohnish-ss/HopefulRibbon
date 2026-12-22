@@ -98,7 +98,7 @@ Python 3.11 or newer is recommended. From the repository root:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 cp .env.example .env
 ```
 
@@ -112,11 +112,14 @@ Generate a secret with `python -c "import secrets; print(secrets.token_hex(32))"
 | `GOOGLE_MAPS_API_KEY` | No | Google Geocoding and Places requests for nearby hospitals |
 | `FACILITY_API_TIMEOUT` | No | External request timeout in seconds; default `5` |
 | `MAX_CONTENT_LENGTH` | No | Maximum request body bytes; default `16384` |
-| `SESSION_COOKIE_SECURE` | Production HTTPS | Sends the session cookie only over HTTPS |
+| `SESSION_COOKIE_SECURE` | No | Secure cookies are on by default; `.env.example` sets `0` for local http development |
+| `PREDICT_RATE_LIMIT` | No | Per-client limit for `/predict` and form posts; default `20 per minute` |
+| `RATELIMIT_STORAGE_URI` | No | Limiter storage; default `memory://` (per process, use Redis with several workers) |
+| `TRUSTED_PROXY_COUNT` | No | Reverse proxies in front of the app, so limits see real client IPs; default `0` |
 | `MODEL_PATH` | No | Override the default model artifact path |
 | `MODEL_METADATA_PATH` | No | Override the default metadata path |
 
-Restrict any Maps key to only the needed APIs and deployment origins. Do not commit `.env`.
+Facility lookup uses the Geocoding API and Places API (New); enable both on the key. Restrict any Maps key to only the needed APIs and deployment origins. Do not commit `.env`.
 
 ## Commands
 
@@ -139,7 +142,7 @@ Start the development server:
 python App/app.py
 ```
 
-Open `http://127.0.0.1:5001`. A production WSGI process can use `gunicorn 'App.app:app'` with a production `SECRET_KEY` and HTTPS-aware cookie configuration.
+Open `http://127.0.0.1:5001`. `GET /healthz` returns 200 when the model artifacts loaded and 503 otherwise. A production WSGI process can use `gunicorn 'App.app:app'` with a production `SECRET_KEY` and HTTPS-aware cookie configuration.
 
 ## Repository structure
 
@@ -167,7 +170,8 @@ Open `http://127.0.0.1:5001`. A production WSGI process can use `gunicorn 'App.a
 ├── MODEL_CARD.md
 ├── SECURITY.md
 ├── pyproject.toml
-└── requirements.txt
+├── requirements.txt             # Runtime dependencies
+└── requirements-dev.txt         # Tests, training plots, lint, audit
 ```
 
 `setup_models.py` remains only as a backward-compatible wrapper; new work should call `scripts/train_model.py`.
@@ -186,7 +190,7 @@ Open `http://127.0.0.1:5001`. A production WSGI process can use `gunicorn 'App.a
 - Design a usable 30-feature import flow rather than manually collecting three values.
 - Add probability calibration and decision-threshold analysis using training-only nested validation.
 - Evaluate subgroup performance when an appropriately governed dataset supports it.
-- Add CI for tests, formatting, dependency checks, and artifact reproducibility.
-- Replace the legacy nearby-search endpoint if the configured provider retires it.
+- Extend CI (`.github/workflows/ci.yml` runs ruff, black, pytest and pip-audit) to check artifact reproducibility.
+- Retrain to record `model_sha256` in the metadata; the app verifies it on load when present.
 
 Additional intended-use and ethics details are in [MODEL_CARD.md](MODEL_CARD.md).

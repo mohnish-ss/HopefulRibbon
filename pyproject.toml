@@ -13,3 +13,13 @@ skip_covered = true
 [tool.black]
 line-length = 88
 target-version = ["py311"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# E402: training.py and scripts configure the environment before importing.
+# E501: black owns line length; long prose strings are left as written.
+ignore = ["E402", "E501"]
